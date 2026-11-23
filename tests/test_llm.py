@@ -14,7 +14,7 @@ FAKE = Settings(
 
 def test_get_llm_passes_config_through(monkeypatch):
     captured = {}
-    monkeypatch.setattr(llm, "WatsonxLLM", lambda **kw: captured.update(kw))
+    monkeypatch.setattr(llm, "ChatWatsonx", lambda **kw: captured.update(kw))
     llm.get_llm(FAKE)
     assert captured["model_id"] == llm.LLM_MODEL_ID
     assert captured["url"] == FAKE.watsonx_url

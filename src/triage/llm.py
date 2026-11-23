@@ -1,17 +1,19 @@
 """LLM and embedding clients: get_llm(), get_embeddings()."""
 
 from ibm_watsonx_ai.metanames import EmbedTextParamsMetaNames as EmbedParams
-from ibm_watsonx_ai.metanames import GenTextParamsMetaNames as GenParams
-from langchain_ibm import WatsonxEmbeddings, WatsonxLLM
+from langchain_ibm import ChatWatsonx, WatsonxEmbeddings
 
 from triage.config import Settings, load_settings
 
 LLM_MODEL_ID = "ibm/granite-4-h-small"
 EMBEDDING_MODEL_ID = "ibm/granite-embedding-278m-multilingual"
 
+# Chat endpoint (/ml/v1/text/chat): applies Granite's chat template. The plain
+# text-generation endpoint is deprecated and gave flaky output (empty replies or
+# runs to max tokens) because instruct models need the template.
 LLM_PARAMS = {
-    GenParams.MAX_NEW_TOKENS: 256,
-    GenParams.TEMPERATURE: 0.5,
+    "max_tokens": 256,
+    "temperature": 0.5,
 }
 
 EMBEDDING_PARAMS = {
@@ -20,10 +22,10 @@ EMBEDDING_PARAMS = {
 }
 
 
-def get_llm(settings: Settings | None = None) -> WatsonxLLM:
+def get_llm(settings: Settings | None = None) -> ChatWatsonx:
     """Return a Granite LLM client. Credentials come from config, not code."""
     settings = settings or load_settings()
-    return WatsonxLLM(
+    return ChatWatsonx(
         model_id=LLM_MODEL_ID,
         url=settings.watsonx_url,
         project_id=settings.watsonx_project_id,

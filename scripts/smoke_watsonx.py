@@ -31,7 +31,7 @@ def main() -> int:
 
     print("LLM call...")
     answer = llm.invoke("In one sentence, what is a SIEM alert?")
-    print(f"  -> {answer.strip()}")
+    print(f"  -> {answer.content.strip()}")
 
     print("Embedding call...")
     vector = embeddings.embed_query("Suspicious PowerShell execution on host WS-042")
