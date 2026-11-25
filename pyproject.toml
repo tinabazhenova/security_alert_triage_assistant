@@ -1,3 +1,7 @@
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+
+[tool.ruff]
+# Lets ruff recognise `triage` as first-party from any directory (e.g. tests/).
+src = ["src"]
