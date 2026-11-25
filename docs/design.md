@@ -51,7 +51,15 @@ A tier-1 analyst in a security operations center (SOC). They know the basics but
 | CISA Known Exploited Vulnerabilities | Which CVEs are actively exploited | 2 |
 | Labeled alerts (lab logs and hand-written) | Evaluation set, and later a classifier | 1-2 |
 
-I will read each source's terms of use and credit it in the README. **TODO:** record the license or terms link for each source once I have read it.
+I will read each source's terms of use and credit it in the README.
+
+| Source | Terms | License, as of 2026-11-24 | Notice required |
+| --- | --- | --- | --- |
+| MITRE ATT&CK | [Terms of use](https://attack.mitre.org/resources/legal-and-branding/terms-of-use/) | Non-exclusive, royalty-free; research, development and commercial use allowed | Yes: "© 2026 The MITRE Corporation. This work is reproduced and distributed with the permission of The MITRE Corporation." ATT&CK® is a MITRE trademark. |
+| NVD CVE records | [Terms of use](https://nvd.nist.gov/developers/terms-of-use) | **TODO:** read in a browser (the page needs JavaScript) | **TODO** |
+| CISA KEV | [kev-data repo](https://github.com/cisagov/kev-data), [license.txt](https://www.cisa.gov/sites/default/files/licenses/kev/license.txt) | CC0 (public domain) | None required; credit CISA anyway |
+
+**TODO:** confirm I have read each one myself.
 
 ## 6. Architecture (planned)
 
@@ -101,12 +109,22 @@ Targets are **TODO**: I will set them after the baseline run, not before.
 | Chunking | One record per ATT&CK technique | Records are self-contained; fixed-size splitting would cut them badly |
 | Identifier lookup | Exact match for IDs like T1110, alongside vector search | Embeddings handle IDs poorly |
 
-**TODO:** add the decisions I make while building, with the date.
+Decisions made while building:
+
+| Date | Decision | Choice | Reason |
+| --- | --- | --- | --- |
+| 2026-11-16 | Tactic names | Use ATT&CK v20 names (`stealth`, `defense-impairment`) and pin the data version | v20 dropped `defense-evasion`; old names would not match the data |
+| 2026-11-16 | Description cleaning | Keep link text but drop URLs; strip `<code>`/`<b>`/`<br>`; keep placeholders like `<username>` | URLs used up tokens and added no meaning; the placeholders are real content |
+| 2026-11-22 | LLM endpoint | `ChatWatsonx` (`/text/chat`) instead of `WatsonxLLM` (`/text/generation`) | Prompts without the chat template gave random empty or runaway replies; IBM has deprecated the generation endpoint |
+| 2026-11-22 | Credentials | Only in `.env` (gitignored); `.env.example` keeps placeholders | A real key had ended up in the tracked example file before it was committed |
+| 2026-11-23 | Quota budgeting | Count tokens exactly with the Granite tokenizer before embedding (`scripts/estimate_tokens.py`); build in small batches (`--limit`) | Lite plan is 300k tokens/month and a full index costs about 199k |
+| 2026-11-23 | Keeping the instance alive | At least one small call per week; back up `data/chroma_attack/` | Lite services are deleted after 30 days of inactivity, and rebuilding costs about 2/3 of a month's quota |
+| 2026-11-24 | Index embeddings | Run the same Granite embedding model locally (`get_local_embeddings`) instead of on watsonx | A watsonx build would use 66% of the monthly quota (my limit is one third); local vectors match watsonx to about 3 decimals and cost nothing |
 
 ## 10. Open questions
 
 - What similarity threshold should trigger "I don't know"? (Measure first, Day 5 and Phase 2.)
-- How should long technique descriptions be handled given the 512-token embedding limit?
+- How should long technique descriptions be handled given the 512-token embedding limit? (Measured 2026-11-23: 42 of 706 records are over 512 tokens; the longest is 1,050. See experiments entry 0.)
 - How many labeled alerts can I realistically produce in Phase 1?
 - **TODO:** add my own.
 

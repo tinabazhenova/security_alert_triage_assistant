@@ -1,12 +1,15 @@
-"""LLM and embedding clients: get_llm(), get_embeddings()."""
+"""LLM and embedding clients: get_llm(), get_embeddings(), get_local_embeddings()."""
 
 from ibm_watsonx_ai.metanames import EmbedTextParamsMetaNames as EmbedParams
+from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_ibm import ChatWatsonx, WatsonxEmbeddings
 
 from triage.config import Settings, load_settings
 
 LLM_MODEL_ID = "ibm/granite-4-h-small"
 EMBEDDING_MODEL_ID = "ibm/granite-embedding-278m-multilingual"
+# Same model on Hugging Face, for local embedding (the repo name differs from watsonx).
+LOCAL_EMBEDDING_MODEL_ID = "ibm-granite/granite-embedding-278m-multilingual"
 
 # Chat endpoint (/ml/v1/text/chat): applies Granite's chat template. The plain
 # text-generation endpoint is deprecated and gave flaky output (empty replies or
@@ -44,3 +47,14 @@ def get_embeddings(settings: Settings | None = None) -> WatsonxEmbeddings:
         api_key=settings.watsonx_apikey,
         params=EMBEDDING_PARAMS,
     )
+
+
+def get_local_embeddings() -> HuggingFaceEmbeddings:
+    """Return the same Granite embedding model, run locally. No credentials or quota.
+
+    Used for the ATT&CK index: a full build costs about 2/3 of the Lite plan's
+    monthly tokens on watsonx (see scripts/estimate_tokens.py). Vectors match
+    watsonx to about 3 decimal places, and the input cap is also 512 tokens.
+    The model (~1 GB) is downloaded from Hugging Face on first use, then cached.
+    """
+    return HuggingFaceEmbeddings(model_name=LOCAL_EMBEDDING_MODEL_ID)

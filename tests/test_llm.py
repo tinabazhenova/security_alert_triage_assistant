@@ -36,3 +36,14 @@ def test_get_llm_without_env_fails_with_config_error(monkeypatch):
     monkeypatch.delenv("WATSONX_APIKEY", raising=False)
     with pytest.raises(ConfigError):
         llm.get_llm()
+
+
+def test_get_local_embeddings_uses_same_model_without_credentials(monkeypatch):
+    for name in ("WATSONX_URL", "WATSONX_PROJECT_ID", "WATSONX_APIKEY"):
+        monkeypatch.delenv(name, raising=False)
+    captured = {}
+    monkeypatch.setattr(llm, "HuggingFaceEmbeddings", lambda **kw: captured.update(kw))
+    llm.get_local_embeddings()
+    assert captured["model_name"] == llm.LOCAL_EMBEDDING_MODEL_ID
+    # Same model as watsonx, under its Hugging Face repo name.
+    assert llm.LOCAL_EMBEDDING_MODEL_ID.split("/")[1] == llm.EMBEDDING_MODEL_ID.split("/")[1]
