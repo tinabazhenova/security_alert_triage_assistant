@@ -120,6 +120,7 @@ Decisions made while building:
 | 2026-11-23 | Quota budgeting | Count tokens exactly with the Granite tokenizer before embedding (`scripts/estimate_tokens.py`); build in small batches (`--limit`) | Lite plan is 300k tokens/month and a full index costs about 199k |
 | 2026-11-23 | Keeping the instance alive | At least one small call per week; back up `data/chroma_attack/` | Lite services are deleted after 30 days of inactivity, and rebuilding costs about 2/3 of a month's quota |
 | 2026-11-24 | Index embeddings | Run the same Granite embedding model locally (`get_local_embeddings`) instead of on watsonx | A watsonx build would use 66% of the monthly quota (my limit is one third); local vectors match watsonx to about 3 decimals and cost nothing |
+| 2026-11-25 | "I don't know" fallback | Skip the LLM when the best vector distance is above 0.76; answer ID queries (T1110, T1110.001) by exact lookup with no embedding | 0.76 separates relevant from irrelevant probe queries (experiments entry 2); embeddings confuse lookalike IDs (entry 1) |
 
 ## 10. Open questions
 

@@ -94,6 +94,66 @@ Tests were added for surprises 2 and 3, the placeholder case, and multi-tactic r
 3. **IDs confirm the design decision** to use exact-match ID lookup next to vector search (design §9). Embeddings put T1110 near T1120 and T1140 because the strings look alike.
 4. **A first hint for the "I don't know" threshold:** relevant top-1 distances were 0.475–0.699, and the irrelevant query's top 1 was 0.831. A cutoff around 0.8 separates them here, but 5 queries cannot set a threshold. Measure it on the labeled set.
 
+## Entry 2: "I don't know" threshold (2026-11-25)
+
+**Goal:** Pick the distance above which the assistant skips the LLM and says "I don't know".
+
+**Setup**
+- Same index as entry 1. I re-ran `python scripts/try_queries.py` today, and the distances were identical.
+- Rule (`triage.answer`): if the **best** (lowest) distance is above the threshold, return a fixed "I don't know" with no LLM call. Queries that contain a technique ID skip vector search and use exact lookup instead, so this rule does not apply to them.
+
+**Top-1 distances from the five probe queries**
+
+| Query | Top 1 | Distance | Should answer? |
+|---|---|---|---|
+| what is T1110? | T1110 | 0.475 | yes (now handled by exact lookup) |
+| repeated failed SSH logins… | T1563.001 | 0.649 | yes (but top 1 is wrong) |
+| someone keeps guessing passwords… | T1110.001 | 0.653 | yes |
+| weird traffic leaving a server at night | T1029 | 0.699 | yes |
+| what is the weather today? | T1124 | 0.831 | **no** |
+
+**Wider probe: 10 on-topic and 10 off-topic questions** (`python scripts/score_probe.py`, retrieval only, local embeddings, no watsonx tokens)
+
+| On-topic question | Top 1 | Distance |
+|---|---|---|
+| a new local administrator account was created | T1136.001 Local Account | 0.516 |
+| powershell launched with an encoded command | T1059.001 PowerShell | 0.527 |
+| a user received an email with a malicious attachment | T1566.001 Spearphishing Attachment | 0.527 |
+| files on the file server are being encrypted and renamed | T1027.013 Encrypted/Encoded File | 0.530 |
+| lsass process memory was dumped | T1003.001 LSASS Memory | 0.545 |
+| repeated failed SSH logins followed by a successful login | T1563.001 SSH Hijacking | 0.649 |
+| a new scheduled task was created to run a script at startup | T1053.005 Scheduled Task | 0.651 |
+| someone keeps guessing passwords until one works | T1110.001 Password Guessing | 0.653 |
+| weird traffic leaving a server at night | T1029 Scheduled Transfer | 0.699 |
+| outbound DNS queries with very long random subdomains | T1568.001 Fast Flux DNS | **0.746** |
+
+| Off-topic question | Top 1 | Distance |
+|---|---|---|
+| what time does the train to Boston leave? | T1029 Scheduled Transfer | **0.787** |
+| what is the weather today? | T1124 System Time Discovery | 0.831 |
+| what's the capital of France? | T1036.005 Match Legitimate Resource Name or Location | 0.854 |
+| how do I bake sourdough bread? | T1564.010 Process Argument Spoofing | 0.907 |
+| how many calories are in a banana? | T1564.007 VBA Stomping | 0.911 |
+| best pizza recipe | T1539 Steal Web Session Cookie | 0.960 |
+| recommend a good science fiction novel | T1204.005 Malicious Library | 0.961 |
+| translate 'good morning' into Spanish | T1614.001 System Language Discovery | 0.986 |
+| how do I change a flat bicycle tire? | T1578.004 Revert Cloud Instance | 0.996 |
+| who won the football world cup? | T1553.005 Mark-of-the-Web Bypass | 0.999 |
+
+The groups separate: on-topic max 0.746, off-topic min 0.787, midpoint 0.766.
+
+**Choice: `NO_ANSWER_THRESHOLD = 0.76`** (`src/triage/answer.py`). It was first picked from the five queries above (midway between 0.699 and 0.831), and the 20-question probe confirms it: it refuses 0/10 on-topic and answers 0/10 off-topic. The margins are thin, though: 0.014 above the worst on-topic question and 0.027 below the closest off-topic one. Off-topic questions that mention time or schedules ("train… leave", "weather today") land closest, because ATT&CK has several time and schedule techniques.
+
+**Check (real index, 2026-11-25)**
+- "what is the weather today?" → "I don't know", no LLM call (0.831 > 0.76).
+- "what is T9999?" → "T9999 is not in the local ATT&CK data", no LLM call and no embedding.
+- "what is T1110?" → exact lookup of T1110 only (not the T1120/T1140 lookalikes from entry 1), one Granite call, and the answer cites `[T1110]`.
+
+**Caveats**
+1. 20 hand-written questions are still a small sample, and the gap is only 0.04 wide. Re-measure it on the labeled set by plotting top-1 distance for answerable and unanswerable alerts.
+2. The threshold catches *off-topic* questions, not *wrong* retrieval. Three on-topic top-1 results are wrong but well under it: SSH logins → SSH Hijacking (expected T1110), file encryption → Encrypted/Encoded File (expected T1486 Data Encrypted for Impact), and long DNS subdomains → Fast Flux DNS (expected T1071.004 DNS or T1048). Hybrid search and the evaluation set have to fix that.
+3. Distances depend on the embedding model and on the text format of each record. If either changes, re-measure.
+
 ## Phase 2 decisions
 
 - **Long records:** 42 records are over 512 tokens (measured; 55 by the chars÷4 guess). Choose between splitting long records (keeping the ID/name/tactics header on each chunk) and accepting truncation.
