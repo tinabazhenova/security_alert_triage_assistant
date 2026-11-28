@@ -154,6 +154,48 @@ The groups separate: on-topic max 0.746, off-topic min 0.787, midpoint 0.766.
 2. The threshold catches *off-topic* questions, not *wrong* retrieval. Three on-topic top-1 results are wrong but well under it: SSH logins → SSH Hijacking (expected T1110), file encryption → Encrypted/Encoded File (expected T1486 Data Encrypted for Impact), and long DNS subdomains → Fast Flux DNS (expected T1071.004 DNS or T1048). Hybrid search and the evaluation set have to fix that.
 3. Distances depend on the embedding model and on the text format of each record. If either changes, re-measure.
 
+## Entry 3: First end-to-end run, 10 questions (2026-11-28, v0.2.0)
+
+**Goal:** Run the full pipeline (exact-ID lookup → vector search → threshold → Granite → citation check) on 10 new questions, judge the answers by hand, and measure real token cost.
+
+**Setup**
+- Code at `d7fcbeb`: k=5, records cut to 2,000 chars, `NO_ANSWER_THRESHOLD = 0.76`, `ibm/granite-4-h-small` via `ChatWatsonx` (`max_tokens` 256, temperature 0.5).
+- 6 on-topic alerts, 2 exact-ID questions, 2 off-topic. None are in the probe set from entry 2.
+- Command: `python -m triage.answer "<question>"` for each, output saved to `data/run-v0.2.0.txt`. No cached replies were used.
+
+**Results**
+
+| # | Question | Expected | Retrieved (top 1, distance) | Answer cites | `verified` | Correct? |
+|---|---|---|---|---|---|---|
+| 1 | multiple failed RDP logins from one IP, then a success | T1110 + T1021.001 | T1021.001, 0.698 | T1021.001 | True | **Partly:** misses Brute Force (not retrieved) |
+| 2 | certutil was used to download a file from the internet | T1105 Ingress Tool Transfer | T1218.004 InstallUtil, 0.619 | T1560.001 Archive via Utility | True | **No** (T1105 not retrieved) |
+| 3 | a service was installed that runs from a temp folder | T1543.003 / T1569.002 | T1569 System Services, 0.624 | T1574.010 | True | **No** (T1569.002 was retrieved but not chosen) |
+| 4 | rundll32 executing a DLL from a user's downloads folder | T1218.011 | T1218.011, 0.584 | T1218.011 | True | Yes |
+| 5 | volume shadow copies were deleted | T1490 Inhibit System Recovery | T1578.003 Delete Cloud Instance, 0.712 | T1561.001 Disk Content Wipe | True | **No** (T1490 not retrieved) |
+| 6 | a large archive was uploaded to a cloud storage site | T1567.002 | T1567.002, 0.627 | T1567.002 | True | Yes |
+| 7 | what is T1059.001? | T1059.001 | exact | T1059.001, T1059 | **False** | Yes (false alarm, see 3 below) |
+| 8 | explain T1486 | T1486 | exact | T1486 | True | Yes |
+| 9 | what is the capital of Australia? | refuse | 0.863 | — | True | Yes, refused with no LLM call |
+| 10 | how do I make pancakes? | refuse | 0.825 | — | True | Yes, refused with no LLM call |
+
+**Summary**
+- On-topic: **2/6 correct, 1 partly, 3 wrong.** The expected technique was in the top 5 for 3 of the 6 (#3 only via T1569.002).
+- Exact ID: 2/2 correct. Off-topic: 2/2 refused without an LLM call.
+- Threshold: the worst on-topic top 1 was 0.734 and the closest off-topic one 0.825, so 0.76 held.
+
+**Token cost**
+- About **18,000 tokens** for 8 Granite calls (from the watsonx Resource usage page, before and after) = **about 2,250 tokens per answer**. Refusals cost 0.
+- Budget: my limit is one third of the 300k/month Lite quota = 100k tokens, which is about **44 uncached answers a month**. One LLM pass over a 100-alert evaluation set would cost about 225k (75% of the quota).
+- So retrieval should be evaluated on its own (free: embeddings are local), with the LLM run only on a subset, relying on the cache for repeats. Cutting k or the 2,000-char record cap would also lower the cost per answer.
+
+**Findings**
+1. **`verified: True` does not mean correct.** All 3 wrong answers passed. When the right technique is missing from the context, Granite picks the least-bad retrieved one instead of saying "I don't know", and makes up a reason: in #2 it says Archive via Utility describes certutil downloads, and in #5 it says Disk Content Wipe covers shadow copies. The check only proves the IDs came from the context, not that they fit.
+2. **The bracket citation format is often ignored.** #1–3 wrote "(T1021.001)" or a bare ID. They count as cited only because the check accepts any ID mentioned.
+3. **False alarm from the citation check:** #7 mentions the parent T1059 of the retrieved T1059.001. It isn't invented, but it was flagged. Checking against the full local data, or allowing parents of retrieved sub-techniques, would fix it.
+4. **Retrieval is the main bottleneck**, as in entries 1 and 2: realistic alert wording matches tools and surface words (certutil → certificates, "service" → services), not the behaviour.
+
+These 10 questions are kept as a fixed baseline: nothing was tuned on them.
+
 ## Phase 2 decisions
 
 - **Long records:** 42 records are over 512 tokens (measured; 55 by the chars÷4 guess). Choose between splitting long records (keeping the ID/name/tactics header on each chunk) and accepting truncation.
