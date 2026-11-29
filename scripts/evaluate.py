@@ -52,8 +52,14 @@ def append_row(dev, test, k) -> None:
     text = EXPERIMENTS.read_text(encoding="utf-8")
     if SECTION not in text:
         text = text.rstrip("\n") + "\n\n" + HEADER
-    EXPERIMENTS.write_text(text.rstrip("\n") + "\n" + row, encoding="utf-8")
-    print(f"\nappended to {EXPERIMENTS.relative_to(ROOT)}:\n{row}", end="")
+    # Insert at the end of this section's table, even if sections follow it.
+    start = text.index(SECTION)
+    nxt = text.find("\n## ", start + len(SECTION))
+    end = len(text) if nxt == -1 else nxt
+    section = text[start:end].rstrip("\n") + "\n" + row
+    text = text[:start] + section + ("\n" + text[end:].lstrip("\n") if nxt != -1 else "")
+    EXPERIMENTS.write_text(text, encoding="utf-8")
+    print(f"\nappended to {EXPERIMENTS.name}:\n{row}", end="")
 
 
 def main() -> None:

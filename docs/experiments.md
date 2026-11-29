@@ -196,8 +196,85 @@ The groups separate: on-topic max 0.746, off-topic min 0.787, midpoint 0.766.
 
 These 10 questions are kept as a fixed baseline: nothing was tuned on them.
 
+## Entry 4: Retrieval evaluation on 40 labeled alerts (2026-11-28)
+
+**Goal:** Replace hand-judged queries with a labeled, repeatable retrieval measurement, and find out *why* retrieval misses.
+
+**Setup**
+- `eval/alerts.jsonl`: 40 alerts written as realistic SIEM/EDR text across 8 categories (credential, phishing, persistence, lateral, C2, exfiltration, impact, discovery). 24 dev / 16 test, 11 marked hard, 1–3 acceptable IDs each. The three known misses (SSH logins, file encryption, DNS) are rewritten as log text (cred-01, impact-01, c2-01) and placed in dev.
+- **Labels came first:** they were committed in `23e7c75` before any retrieval ran. The only check made beforehand was that every ID exists in the local v20.1 data.
+- Command: `python scripts/evaluate.py`. It runs `retrieve()`, the same function the assistant uses, with k=5 and no LLM, so it costs no tokens.
+- Match rule: an ID matches if it is acceptable, or is a sub-technique of an acceptable parent. A parent never matches an acceptable sub-technique.
+- Reproducible: two runs gave identical ranks for all 40 alerts. Each run appends a row (date, commit, hash of the alerts file) to the table at the end of this file.
+
+**Results**
+
+| Split | n | Hit@1 | Hit@3 | Hit@5 | Refused by 0.76 threshold |
+|---|---|---|---|---|---|
+| dev | 24 | 17% | 29% | **42%** | 0 |
+| test | 16 | 19% | 50% | **62%** | 0 |
+
+- Hard alerts: **2/11** hit at 5 (18%). The rest: 18/29 (62%).
+- Dev is harder by construction: it holds 7 of the 11 hard alerts and all 3 known misses. That explains most of the dev/test gap. It is not a sign of overfitting.
+- All 3 known misses still miss or barely hit: cred-01 hits at rank 5 (via T1110.002), and c2-01 and impact-01 miss.
+- The threshold refused no on-topic alerts, but it can't catch wrong retrieval: the 14 dev misses had best distances of 0.512–0.691, all well under 0.76.
+- "Hub" records show up in many unrelated top 5s: T1030 Data Transfer Size Limits (6 alerts), T1552 Unsecured Credentials (5), T1216.002 (5), and T1056.003, T1087.003, T1134.002, T1547.004 (4 each).
+
+**Miss analysis (dev only, 14 misses)**
+
+Method: for each miss, I found where the correct record ranks in the whole index (k=706), and whether its text contains the alert's distinctive terms (tool names, artifacts) within the first 512 tokens that get embedded. Cause rules:
+- **ranking problem:** the record contains the alert's key terms but ranks below 5.
+- **poor chunk:** the record lacks the vocabulary the alert uses, or it is cut off.
+- **vague alert text:** the alert itself lacks a behavioural signal.
+- **technique missing:** no acceptable record exists.
+- **wrong label:** the label was wrong.
+
+Test misses are counted but not analysed, to keep the test split blind.
+
+| Alert | First correct rank | Key terms in the correct record | Cause |
+|---|---|---|---|
+| phish-01 (.docm + macros) | 13 (T1566.001) | attachment, Office | ranking |
+| phish-03 (Teams "IT helpdesk") | 14 (T1219.002) | none: no Teams, chat or helpdesk in T1566.003 / T1219 | poor chunk |
+| pers-01 (Run key) | 16 (T1547.001) | Run, Registry (inside the first 512 tokens of a 1,048-token record) | ranking |
+| pers-05 (new app secret) | 15 (T1098.001) | service principal, application | ranking |
+| lat-01 (PsExec) | 21 (T1569.002) | PsExec | ranking |
+| lat-03 (pass the hash) | 72 (T1550.002) | hash | ranking |
+| c2-01 (DNS TXT tunnel) | 7 (T1071.004) | DNS, TXT | ranking |
+| c2-04 (AnyDesk) | 25 (T1219.002) | AnyDesk | ranking |
+| exfil-01 (rclone to MEGA) | 26 (T1567.002) | none: no rclone or MEGA | poor chunk |
+| exfil-03 (ICMP exfil) | 21 (T1048.003) | none: no ICMP | poor chunk |
+| exfil-05 (USB copy) | 8 (T1052) | USB, removable | ranking |
+| impact-01 (.lockbit rename + note) | 61 (T1486) | none: no rename, extension or ransom-note file | poor chunk |
+| impact-02 (vssadmin delete shadows) | 47 (T1490) | vssadmin, shadow, wbadmin | ranking |
+| disc-03 (whoami / net group / nltest) | 49 (T1069.002) | whoami (T1033), net group (T1069.002) | ranking |
+
+| Cause | Count |
+|---|---|
+| **Ranking problem** | **10** |
+| Right record but poor chunk | 4 |
+| Vague alert text | 0 |
+| Technique missing from data | 0 |
+| Wrong label | 0 (pending a label review) |
+
+**What this says for Week 4 and later**
+1. **Ranking is the biggest group (10/14).** The correct record often contains the *exact* tool name from the alert (PsExec, AnyDesk, vssadmin, whoami) and still ranks 15–72. Dense embeddings blur these rare tokens, and keyword search is built for them. Next step: **hybrid search (BM25 + vector)**, then a reranker over a wider candidate set. 7 of the 10 have the correct record in the top 26, so a top-30 candidate pool would contain the answer for most of them.
+2. **Poor chunks (4/14):** ATT&CK technique text is abstract and leaves out tool names and artifacts (rclone, MEGA, ICMP, ransom-note files). Fix: add linked **software names and procedure examples** to each record (the bundle's `uses` relationships; rclone is a software object linked to T1567.002).
+3. **No misses came from vague text or missing techniques,** so rewriting the alerts or adding data sources would not help yet.
+4. **Truncation was not the cause of any dev miss.** The terms in long records (T1547.001, T1490) were inside the first 512 tokens. The "long records" decision can wait.
+5. **Add hit@20/30** to the report, to measure the candidate pool a reranker would start from.
+
+**Caveats:** I (Claude) drafted the 40 alerts and labels, so they still need a human review. A misjudged label would shift these numbers. 40 alerts is small: one alert is 4 points on dev and 6 points on test.
+
 ## Phase 2 decisions
 
 - **Long records:** 42 records are over 512 tokens (measured; 55 by the chars÷4 guess). Choose between splitting long records (keeping the ID/name/tactics header on each chunk) and accepting truncation.
 - **Tactic names:** use v20 names (`stealth`, `defense-impairment`) in labels and evaluation data. Pin the ATT&CK version used for indexing, and record it with the index.
 - **Detection guidance:** v20 techniques have no detection text. If the assistant should suggest what to check, use the bundle's `x-mitre-detection-strategy` (708) and `x-mitre-analytic` (1,773) objects, which are linked to techniques by relationships.
+
+## Retrieval evaluation runs
+
+Appended by `scripts/evaluate.py`. Hit@k = share of alerts with a correct ID in the top k. Refused = alerts whose best distance is above the "I don't know" threshold.
+
+| Date | Commit | Alerts file | k | Dev hit@1 / @3 / @5 (n) | Test hit@1 / @3 / @5 (n) | Refused dev / test |
+|---|---|---|---|---|---|---|
+| 2026-11-28 | `2979313` | `944497ae` | 5 | 17% / 29% / 42% (24) | 19% / 50% / 62% (16) | 0 / 0 |
