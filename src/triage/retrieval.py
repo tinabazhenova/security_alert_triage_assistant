@@ -67,3 +67,15 @@ def search(db: Any, query: str, k: int = 5) -> list[Hit]:
         _hit(doc.page_content, doc.metadata, float(score))
         for doc, score in db.similarity_search_with_score(query, k=k)
     ]
+
+
+def retrieve(db: Any, text: str, k: int = 5) -> list[Hit]:
+    """What the assistant retrieves for text.
+
+    If text names technique IDs, return those records by exact lookup (no
+    embedding; empty if none exist). Otherwise run vector search.
+    """
+    ids = extract_technique_ids(text)
+    if ids:
+        return lookup_ids(db, ids)
+    return search(db, text, k=k)

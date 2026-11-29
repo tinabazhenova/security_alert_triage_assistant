@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from triage.cache import DEFAULT_CACHE_PATH, cached_invoke
-from triage.retrieval import Hit, extract_technique_ids, lookup_ids, search
+from triage.retrieval import Hit, extract_technique_ids, retrieve
 
 # Squared L2 distance (lower = more similar). Chosen with scripts/score_probe.py;
 # see docs/experiments.md entry 2. Provisional until measured on the labeled
@@ -111,17 +111,14 @@ def answer(
     cache_path=None (the default) disables the reply cache; the CLI turns it on.
     """
     ids = extract_technique_ids(question)
-    if ids:
-        hits = lookup_ids(db, ids)
-        if not hits:
-            return Answer(
-                text=f"I don't know: {', '.join(ids)} is not in the local ATT&CK data.",
-                reason="unknown_id",
-            )
-    else:
-        hits = search(db, question, k=k)
-        if not hits or hits[0].distance > threshold:
-            return Answer(text=DONT_KNOW, sources=hits, reason="no_match")
+    hits = retrieve(db, question, k=k)
+    if ids and not hits:
+        return Answer(
+            text=f"I don't know: {', '.join(ids)} is not in the local ATT&CK data.",
+            reason="unknown_id",
+        )
+    if not ids and (not hits or hits[0].distance > threshold):
+        return Answer(text=DONT_KNOW, sources=hits, reason="no_match")
 
     text = cached_invoke(llm, build_messages(question, hits), path=cache_path).strip()
     if is_dont_know(text):
