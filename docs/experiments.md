@@ -278,3 +278,4 @@ Appended by `scripts/evaluate.py`. Hit@k = share of alerts with a correct ID in 
 | Date | Commit | Alerts file | k | Dev hit@1 / @3 / @5 (n) | Test hit@1 / @3 / @5 (n) | Refused dev / test |
 |---|---|---|---|---|---|---|
 | 2026-11-28 | `2979313` | `944497ae` | 5 | 17% / 29% / 42% (24) | 19% / 50% / 62% (16) | 0 / 0 |
+| 2026-11-29 | `4dc2b50` | `944497ae` | 5 | 17% / 29% / 42% (24) | 19% / 50% / 62% (16) | 0 / 0 |
