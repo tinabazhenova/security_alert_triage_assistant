@@ -1,6 +1,8 @@
+from pathlib import Path
+
 import pytest
 
-from triage.config import REQUIRED_VARS, ConfigError, load_settings
+from triage.config import PLACEHOLDERS, REQUIRED_VARS, ConfigError, load_settings
 
 
 @pytest.fixture
@@ -22,6 +24,21 @@ def test_missing_variable_raises_clear_error(full_env, monkeypatch, missing):
     monkeypatch.delenv(missing)
     with pytest.raises(ConfigError, match=missing):
         load_settings()
+
+
+@pytest.mark.parametrize(
+    "name, value", [("WATSONX_PROJECT_ID", "your-project-id"), ("WATSONX_APIKEY", "your-api-key")]
+)
+def test_placeholder_from_env_example_is_rejected(full_env, monkeypatch, name, value):
+    monkeypatch.setenv(name, value)
+    with pytest.raises(ConfigError, match=f"placeholder.*{name}"):
+        load_settings()
+
+
+def test_env_example_placeholders_match():
+    example = (Path(__file__).resolve().parents[1] / ".env.example").read_text()
+    for value in PLACEHOLDERS:
+        assert f"={value}" in example
 
 
 def test_blank_variable_counts_as_missing(full_env, monkeypatch):

@@ -148,12 +148,17 @@ def main() -> None:
 
     from dotenv import load_dotenv
 
+    from triage.config import ConfigError
     from triage.index import get_db
     from triage.llm import get_llm
 
     load_dotenv()
+    try:
+        llm = get_llm()
+    except ConfigError as exc:
+        raise SystemExit(f"Config error: {exc}") from None
     result = answer(
-        args.question, get_db(), get_llm(), k=args.k, threshold=args.threshold,
+        args.question, get_db(), llm, k=args.k, threshold=args.threshold,
         cache_path=None if args.no_cache else DEFAULT_CACHE_PATH,
     )
 

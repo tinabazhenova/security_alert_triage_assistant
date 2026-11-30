@@ -55,6 +55,6 @@ def get_local_embeddings() -> HuggingFaceEmbeddings:
     Used for the ATT&CK index: a full build costs about 2/3 of the Lite plan's
     monthly tokens on watsonx (see scripts/estimate_tokens.py). Vectors match
     watsonx to about 3 decimal places, and the input cap is also 512 tokens.
-    The model (~1 GB) is downloaded from Hugging Face on first use, then cached.
+    The model (~550 MB) is downloaded from Hugging Face on first use, then cached.
     """
     return HuggingFaceEmbeddings(model_name=LOCAL_EMBEDDING_MODEL_ID)

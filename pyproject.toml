@@ -1,4 +1,26 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "security-alert-triage-assistant"
+version = "0.3.0"
+description = "Explains security alerts with cited MITRE ATT&CK techniques (RAG over a local index, IBM Granite)."
+readme = "README.md"
+requires-python = ">=3.12"
+dynamic = ["dependencies", "optional-dependencies"]
+
+# requirements*.txt stay the single source of truth for dependency versions.
+[tool.setuptools.dynamic]
+dependencies = { file = ["requirements.txt"] }
+optional-dependencies.dev = { file = ["requirements-dev.txt"] }
+
+# src/ layout: the importable package is src/triage.
+[tool.setuptools.packages.find]
+where = ["src"]
+
 [tool.pytest.ini_options]
+# Tests also run without installing the package (e.g. a plain checkout).
 pythonpath = ["src"]
 testpaths = ["tests"]
 
