@@ -320,9 +320,45 @@ The full output for all 40 alerts (IDs, ranks, distances) is identical line for 
 4. **Chroma keeps old metadata on rebuild.** It merges metadata when a record is written again, so a date that CISA removed would have stayed in the answers. A test caught it, and rebuilds now clear missing fields.
 
 **Not done and caveats**
-- **No live Granite answer about a KEV entry has been checked.** The watsonx Lite instance returned 403 "Inactive" on 2026-12-29. The KEV prompt and citations have only been tested with a fake LLM.
+- **No live Granite answer about a KEV entry has been checked.** The watsonx Lite instance returned 403 "Inactive" on 2026-12-29. The KEV prompt and citations have only been tested with a fake LLM. (Done later with local Granite: entry 6.)
 - ATT&CK records in the index have no dates, so their citations say "not recorded". Fixing that means rebuilding the ATT&CK index.
 - 10 alerts are too few for a real hit rate: 5 search alerts mean one alert is 33 points on dev and 50 on test. Claude drafted the alerts and labels, so they need a human review.
+
+## Entry 6: Local Granite instead of watsonx (2026-12-29)
+
+**Goal:** Get answers again without a paid account (the watsonx instance is inactive), and do the KEV answer check that entry 5 left open.
+
+**Setup**
+- Ollama 0.40.26 with `granite4:tiny-h` (4.2 GB, ID `566b725534ea`), chosen with `LLM_PROVIDER=ollama`. watsonx used the larger `granite-4-h-small`, whose local version is 19.5 GB and too heavy for a 36 GB Mac in daily use.
+- Same temperature (0.5), 256-token limit, ATT&CK prompt and retrieval. The ATT&CK evaluation output is still identical.
+- Speed: about 1-4 s per answer. Memory: 4.5 GB. Tokens billed: 0. Nothing leaves the machine.
+
+**The 8 entry 3 questions, one answer each**
+
+| # | Question | watsonx (small) | Local (tiny) |
+|---|---|---|---|
+| 1 | failed RDP logins, then a success | Partly | Partly (names brute force, cites only T1021.001) |
+| 2 | certutil download | **Wrong** (T1560.001) | Declines: not in the context |
+| 3 | service from a temp folder | **Wrong** (T1574.010) | Correct (T1569.002) |
+| 4 | rundll32 from downloads | Correct | Correct, but adds T1218.010 and T1574.001 |
+| 5 | shadow copies deleted | **Wrong** (T1561.001) | Declines: not in the context |
+| 6 | archive uploaded to cloud storage | Correct | Correct, but adds two loosely related techniques and is cut off |
+| 7 | what is T1059.001? | Correct | Correct |
+| 8 | explain T1486 | Correct | Correct |
+
+The small model is not worse here: it declined twice where the larger one made up a reason. This is one answer per question at temperature 0.5, judged by Claude, so it is a sanity check and not a ranking.
+
+**KEV answers** (4 questions repeated 5 times, plus a general one)
+- "Is CVE-2024-3400 being exploited?": correct and cited, 5/5.
+- Ransomware "Unknown" was never reported as a plain yes or no in the answers read.
+- Off-topic "what is the weather today?" passes the threshold (entry 5) but the model says "I don't know".
+
+**Findings**
+1. **The first KEV prompt leaked its example.** It showed `[T1110]` as a citation example, and the model cited T1110 for a PAN-OS alert. The citation check flagged it. The prompt now has no real IDs, and a test enforces that. The ATT&CK prompt still has such an example, and was left alone to keep answers comparable.
+2. **`verified: True` still doesn't mean correct.** Asked for exploited Print Spooler flaws, one answer said all of them were used in ransomware, although two of its five are "Unknown". Every citation was valid.
+3. **Repeats differ.** The PrintNightmare alert got a refusal in some runs and one to five CVEs in others. Lower temperature is worth testing.
+4. **False alarm:** if the model repeats a CVE from the question that is not in KEV, the answer is marked unverified (2 of 5 runs).
+5. **Long refusals are missed.** "I don't know" is only recognised at the start of a reply, so a refusal that explains itself first is shown as an uncited answer.
 
 ## Phase 2 decisions
 

@@ -7,6 +7,7 @@ import pytest
 from langchain_core.embeddings import DeterministicFakeEmbedding
 
 from triage import answer as ans
+from triage.ids import extract_cve_ids, extract_technique_ids
 from triage.index import build_index, build_kev_index, get_db, get_kev_db
 from triage.ingest.attack import TechniqueDoc
 from triage.ingest.kev import KevDoc
@@ -115,6 +116,11 @@ def test_missing_kev_index_is_not_reported_as_missing_cve(attack_db, tmp_path):
     for kev_db in (None, empty):
         result = ans.answer("CVE-2024-3400", attack_db, FakeLLM(), kev_db=kev_db)
         assert result.reason == "no_kev_data" and "not in" not in result.text
+
+
+def test_kev_prompt_has_no_ids_to_copy():
+    prompt = ans.KEV_SYSTEM_PROMPT
+    assert extract_cve_ids(prompt) + extract_technique_ids(prompt) == []
 
 
 # --- search ------------------------------------------------------------------

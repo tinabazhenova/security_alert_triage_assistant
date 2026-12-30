@@ -124,6 +124,7 @@ Decisions made while building:
 | 2026-11-24 | Index embeddings | Run the same Granite embedding model locally (`get_local_embeddings`) instead of on watsonx | A watsonx build would use 66% of the monthly quota (my limit is one third); local vectors match watsonx to about 3 decimals and cost nothing |
 | 2026-11-25 | "I don't know" fallback | Skip the LLM when the best vector distance is above 0.76; answer ID queries (T1110, T1110.001) by exact lookup with no embedding | 0.76 separates relevant from irrelevant probe queries (experiments entry 2); embeddings confuse lookalike IDs (entry 1) |
 | 2026-12-29 | KEV storage and search | Separate Chroma collection; questions without an ID search ATT&CK unless `--source kev` is given | Keeps ATT&CK numbers comparable; for 13 of 24 dev alerts a KEV record was closer than any technique (entry 5) |
+| 2026-12-29 | Local LLM option | `LLM_PROVIDER=ollama` runs `granite4:tiny-h` on this machine; watsonx stays supported and is the default | watsonx now needs a credit card; local answers are free and keep alert text private (experiments entry 6) |
 | 2026-12-29 | CVE not in KEV | Refuse without an LLM call and say "not in the KEV data I have", never "not exploited" | KEV is a curated list, so a missing CVE is not evidence of safety |
 
 ## 10. Open questions
