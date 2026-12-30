@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "security-alert-triage-assistant"
-version = "0.3.0"
+version = "0.5.0"
 description = "Explains security alerts with cited MITRE ATT&CK techniques (RAG over a local index, IBM Granite)."
 readme = "README.md"
 requires-python = ">=3.12"

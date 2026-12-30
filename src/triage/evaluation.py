@@ -15,6 +15,7 @@ from typing import Any
 from triage.retrieval import retrieve
 
 ALERTS_PATH = Path(__file__).resolve().parents[2] / "eval" / "alerts.jsonl"
+KEV_ALERTS_PATH = ALERTS_PATH.with_name("kev_alerts.jsonl")
 KS = (1, 3, 5)
 REQUIRED_FIELDS = ("id", "text", "acceptable_ids", "notes", "split")
 
@@ -66,11 +67,13 @@ def hit_rate(ranks: list[int | None], k: int) -> float:
     return sum(r is not None and r <= k for r in ranks) / len(ranks)
 
 
-def evaluate(db: Any, alerts: list[dict[str, Any]], k: int = max(KS)) -> list[AlertResult]:
+def evaluate(
+    db: Any, alerts: list[dict[str, Any]], k: int = max(KS), retrieve_fn=retrieve
+) -> list[AlertResult]:
     results = []
     for alert in alerts:
-        hits = retrieve(db, alert["text"], k=k)
-        retrieved = [h.technique_id for h in hits]
+        hits = retrieve_fn(db, alert["text"], k=k)
+        retrieved = [h.id for h in hits]
         results.append(
             AlertResult(
                 alert_id=alert["id"],

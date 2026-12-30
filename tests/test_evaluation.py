@@ -6,6 +6,7 @@ import pytest
 from langchain_core.documents import Document
 
 from triage.evaluation import (
+    KEV_ALERTS_PATH,
     evaluate,
     first_hit_rank,
     hit_rate,
@@ -13,6 +14,7 @@ from triage.evaluation import (
     load_alerts,
     summarize,
 )
+from triage.ids import extract_cve_ids
 
 
 class FakeDB:
@@ -108,3 +110,15 @@ def test_real_alert_file_is_valid():
     alerts = load_alerts()
     assert len(alerts) == 40
     assert all(1 <= len(a["acceptable_ids"]) <= 3 for a in alerts)
+
+
+def test_real_kev_alert_file_is_valid():
+    alerts = load_alerts(KEV_ALERTS_PATH)
+    assert len(alerts) == 10
+    for a in alerts:
+        has_cve = bool(extract_cve_ids(a["text"]))
+        assert a["expect"] in ("exact", "refuse", "search")
+        assert has_cve == (a["expect"] != "search")
+        assert bool(a["acceptable_ids"]) == (a["expect"] != "refuse")
+        if has_cve:
+            assert extract_cve_ids(a["text"]) == a["acceptable_ids"] + a["missing_ids"]

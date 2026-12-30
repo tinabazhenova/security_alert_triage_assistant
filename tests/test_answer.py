@@ -57,7 +57,7 @@ def test_answers_with_citations_from_retrieved_context():
 
     assert result.used_llm and result.reason == "llm"
     assert result.cited_ids == ["T1110.001", "T1110"]
-    assert [h.technique_id for h in result.sources] == ["T1110.001", "T1110"]
+    assert [h.id for h in result.sources] == ["T1110.001", "T1110"]
     assert len(llm.calls) == 1
 
 
@@ -106,7 +106,7 @@ def test_exact_id_uses_lookup_not_vector_search():
 
     assert db.searches == []  # no embedding call
     assert db.gets == [["T1110"]]
-    assert [h.technique_id for h in result.sources] == ["T1110"]
+    assert [h.id for h in result.sources] == ["T1110"]
     assert result.sources[0].distance is None
     assert len(llm.calls) == 1
 
@@ -126,7 +126,7 @@ def test_partially_known_ids_answer_from_known_ones():
     db = FakeDB()
     llm = FakeLLM()
     result = ans.answer("compare T1110 and T9999", db, llm)
-    assert [h.technique_id for h in result.sources] == ["T1110"]
+    assert [h.id for h in result.sources] == ["T1110"]
     assert len(llm.calls) == 1
 
 
@@ -175,6 +175,6 @@ def test_cache_serves_repeat_questions_without_llm(tmp_path):
 
 
 def test_format_context_truncates_long_records():
-    hit = Hit(technique_id="T1", name="n", text="x" * 50)
+    hit = Hit(id="T1", name="n", text="x" * 50)
     out = ans.format_context([hit], max_chars=10)
     assert "x" * 10 + " …" in out and "x" * 11 not in out

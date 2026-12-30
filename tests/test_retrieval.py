@@ -50,7 +50,7 @@ def db(tmp_path):
 
 def test_lookup_ids_reads_records_without_embedding(db):
     hits = lookup_ids(db, ["T1110.001", "T9999", "T1110"])
-    assert [h.technique_id for h in hits] == ["T1110.001", "T1110"]  # order kept, missing dropped
+    assert [h.id for h in hits] == ["T1110.001", "T1110"]  # order kept, missing dropped
     assert hits[0].name == "Password Guessing"
     assert hits[0].text == "T1110.001: Password Guessing"
     assert hits[0].url == "https://x/T1110.001"
