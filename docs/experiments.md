@@ -265,6 +265,65 @@ Test misses are counted but not analysed, to keep the test split blind.
 
 **Caveats:** I (Claude) drafted the 40 alerts and labels, so they still need a human review. A misjudged label would shift these numbers. 40 alerts is small: one alert is 4 points on dev and 6 points on test.
 
+## Entry 5: CISA KEV as a second source (2026-12-29, v0.5.0)
+
+**Goal:** Answer questions about specific CVEs from CISA's Known Exploited Vulnerabilities catalog, with dates, without changing any ATT&CK result.
+
+**Setup**
+- Data: `data/raw/kev_2026-12-29.json`, 2.0 MB, catalog version 2026.12.29. It passes CISA's published JSON schema with 0 errors.
+- Index: its own folder and collection (`data/chroma_kev/`, `kev`), with the same local Granite embedding model, so it uses no watsonx tokens.
+- Labels: `eval/kev_alerts.jsonl`, 10 alerts (6 dev / 4 test), committed in `4f37b08` before any KEV code or index existed. Candidates were found by text-filtering the feed.
+- Commands: `python -m triage.ingest.kev`, `python -m triage.index --source kev --batch-size 50`, `python scripts/evaluate.py` and `python scripts/evaluate.py --source kev`.
+
+**Counts**
+
+| | Count |
+|---|---|
+| Entries in the feed (`count` field and list length agree) | 1,874 |
+| Records indexed | **1,874** |
+| Duplicate or malformed CVE IDs | 0 |
+| Added to KEV: first / last | 2021-11-03 / 2026-12-29 |
+| Known ransomware use / Unknown | 366 / 1,508 |
+| Entries with no CWE | 175 |
+| Longest record (tokens; the limit is 512) | 357 |
+
+Build time: **18 s** including loading the model. Index size: 19 MB.
+
+**Oddities in the real data**
+1. No field is missing or empty except `cwes`. The schema makes the last five fields optional, so the loader still handles their absence.
+2. The top level has a fifth field, `title`. Entries also have a `forensicTriage` field, which isn't used yet.
+3. Three U+FFFD characters in CVE-2021-41773 and CVE-2020-4428: the original characters were already lost in CISA's file. The loader drops them.
+4. Non-breaking hyphens and a narrow non-breaking space, which look normal but don't match typed text. They are replaced. The CVE pattern accepts these hyphens too, because alerts are pasted from reports.
+5. Some descriptions name other CVEs. If the model repeats one of those, the citation check flags it, because that CVE's record wasn't retrieved.
+
+**ATT&CK before and after** (same alerts file, `944497ae`)
+
+| | Dev hit@1 / @3 / @5 | Test hit@1 / @3 / @5 | Refused |
+|---|---|---|---|
+| Before (`56b6719`) | 17% / 29% / 42% | 19% / 50% / 62% | 0 / 0 |
+| After (`3486ca7`) | 17% / 29% / 42% | 19% / 50% / 62% | 0 / 0 |
+
+The full output for all 40 alerts (IDs, ranks, distances) is identical line for line. The 8 ATT&CK answers cached in entry 3 still come from the cache, so the ATT&CK prompt hasn't changed either.
+
+**KEV results**
+
+| | Dev | Test |
+|---|---|---|
+| CVE in KEV: right records found, missing CVEs named | 2/2 | 1/1 |
+| CVE not in KEV: refused with no LLM call | 1/1 | 1/1 |
+| No CVE ID: search hit@1 / @3 / @5 | 33% / 67% / 100% (3) | 0% / 100% / 100% (2) |
+
+**Findings**
+1. **Searching both sources together would have hurt ATT&CK.** For 13 of the 24 dev ATT&CK alerts, the closest KEV record was closer than the closest technique. So a question without an ID still searches only ATT&CK, and KEV search has to be chosen with `--source kev`.
+2. **The 0.76 threshold doesn't fit KEV.** "What is the weather today?" scores 0.722 against KEV and would reach the LLM. The other 9 off-topic questions score 0.848 or more. The worst dev alert scores 0.569. Three alerts are too few to set a new threshold, so it stays at 0.76 for now.
+3. **A CVE missing from KEV must not sound safe.** CVE-2024-3094 (the xz backdoor) and CVE-2015-0204 (FREAK) are real and not in KEV. The refusal says "not in the KEV data I have", and that the CVE may still be exploited. If only some of the CVEs in a question are missing, the answer names them in a note.
+4. **Chroma keeps old metadata on rebuild.** It merges metadata when a record is written again, so a date that CISA removed would have stayed in the answers. A test caught it, and rebuilds now clear missing fields.
+
+**Not done and caveats**
+- **No live Granite answer about a KEV entry has been checked.** The watsonx Lite instance returned 403 "Inactive" on 2026-12-29. The KEV prompt and citations have only been tested with a fake LLM.
+- ATT&CK records in the index have no dates, so their citations say "not recorded". Fixing that means rebuilding the ATT&CK index.
+- 10 alerts are too few for a real hit rate: 5 search alerts mean one alert is 33 points on dev and 50 on test. Claude drafted the alerts and labels, so they need a human review.
+
 ## Phase 2 decisions
 
 - **Long records:** 42 records are over 512 tokens (measured; 55 by the chars÷4 guess). Choose between splitting long records (keeping the ID/name/tactics header on each chunk) and accepting truncation.
@@ -279,3 +338,12 @@ Appended by `scripts/evaluate.py`. Hit@k = share of alerts with a correct ID in 
 |---|---|---|---|---|---|---|
 | 2026-11-28 | `2979313` | `944497ae` | 5 | 17% / 29% / 42% (24) | 19% / 50% / 62% (16) | 0 / 0 |
 | 2026-11-29 | `4dc2b50` | `944497ae` | 5 | 17% / 29% / 42% (24) | 19% / 50% / 62% (16) | 0 / 0 |
+| 2026-12-29 | `3486ca7` | `944497ae` | 5 | 17% / 29% / 42% (24) | 19% / 50% / 62% (16) | 0 / 0 |
+
+## KEV evaluation runs
+
+Appended by `scripts/evaluate.py --source kev`. Lookups = alerts with a CVE ID where exactly the labeled entries were found and every CVE not in KEV was named. Refusals = alerts whose only CVE is not in KEV, refused with no LLM call. Hit@k covers only the alerts without a CVE ID.
+
+| Date | Commit | Alerts file | KEV download | Lookups dev / test | Refusals dev / test | Dev search hit@1 / @3 / @5 (n) | Test search hit@1 / @3 / @5 (n) | Refused dev / test |
+|---|---|---|---|---|---|---|---|---|
+| 2026-12-29 | `3486ca7` | `9073bad1` | 2026-12-29 | 2/2 / 1/1 | 1/1 / 1/1 | 33% / 67% / 100% (3) | 0% / 100% / 100% (2) | 0 / 0 |

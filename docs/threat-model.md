@@ -2,6 +2,8 @@
 
 Scope: the assistant as it exists at v0.3.0 (a CLI on one analyst's machine; see README). This version **names risks only**. Fixes are Phase 4 work, and each risk lists what exists today so that Phase 4 starts from an honest baseline. It expands §8 of [design.md](design.md).
 
+**Update 2026-12-29 (v0.5.0):** CISA's KEV catalog is a second external source at TB2, stored in `data/raw/kev_*.json` and `data/chroma_kev/`. R5 and R6 apply to it too. Downloads are dated, never overwritten, and checked for completeness (`count`, valid and unique CVE IDs), but there is no signature or hash to verify. New risk, **R15**: an analyst reads "not in KEV" as "not exploited". Today the refusal text says that a missing CVE may still be dangerous.
+
 ## Data flow and trust boundaries
 
 ```
